@@ -1,0 +1,10 @@
+node_modules
+dist
+.firebase
+*.log
+.DS_Store
+
+# Secrets: only .env.example may be committed
+.env
+.env.*
+!.env.example

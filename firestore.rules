@@ -1,0 +1,50 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Signed in + verified email + institutional domain (ac.bd or any *.ac.bd).
+    function isVerifiedInstitutionalUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower().matches('[^@]+@([a-z0-9-]+\\.)*ac\\.bd');
+    }
+
+    function isOwner() {
+      return resource.data.userId == request.auth.uid;
+    }
+
+    // Exactly the four allowed fields, with the expected types.
+    function isValidNote(data) {
+      return data.keys().hasOnly(['title', 'content', 'userId', 'createdAt'])
+        && data.keys().hasAll(['title', 'content', 'userId', 'createdAt'])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 120
+        && data.content is string
+        && data.content.size() <= 5000
+        && data.userId is string
+        && data.createdAt is timestamp;
+    }
+
+    // The only collection used by the app.
+    match /notes/{noteId} {
+      allow read: if isVerifiedInstitutionalUser() && isOwner();
+
+      allow create: if isVerifiedInstitutionalUser()
+        && isValidNote(request.resource.data)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isVerifiedInstitutionalUser()
+        && isOwner()
+        && isValidNote(request.resource.data)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isVerifiedInstitutionalUser() && isOwner();
+    }
+
+    // Everything else is denied by default (no public access anywhere).
+  }
+}
